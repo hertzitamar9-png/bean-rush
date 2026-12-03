@@ -49,6 +49,14 @@ body {
   height: 100%;
 }
 
+.hud::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, transparent 55%, rgba(20, 30, 60, 0.22) 100%);
+}
+
 .hud-top {
   position: absolute;
   top: 18px;

@@ -7,8 +7,8 @@ import { clamp, damp } from '../utils/math';
  */
 export class CameraRig {
   yaw = 0;
-  pitch = 0.34;
-  distance = 10;
+  pitch = 0.3;
+  distance = 9.5;
 
   private readonly target = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
@@ -84,6 +84,11 @@ export class CameraRig {
     this.desired.copy(this.target).add(this.offset);
     this.camera.position.lerp(this.desired, 1 - Math.exp(-9 * dt));
 
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const targetFov = 65 + clamp(speed * 0.35, 0, 7);
+    this.camera.fov = damp(this.camera.fov, targetFov, 6, dt);
+    this.camera.updateProjectionMatrix();
+
     this.lookAt.copy(this.target);
     this.lookAt.y += 1.2;
     this.camera.lookAt(this.lookAt);
@@ -91,8 +96,8 @@ export class CameraRig {
 
   reset(): void {
     this.yaw = 0;
-    this.pitch = 0.34;
-    this.distance = 10;
+    this.pitch = 0.3;
+    this.distance = 9.5;
     this.initialized = false;
   }
 

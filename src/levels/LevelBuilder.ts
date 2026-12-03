@@ -12,6 +12,25 @@ interface AnimatedProp {
 
 const PLATFORM_COLORS = [PALETTE.platformA, PALETTE.platformB, PALETTE.platformC];
 
+function createBannerTexture(text: string, background: string, foreground: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, 512, 128);
+    context.fillStyle = foreground;
+    context.font = '900 76px "Segoe UI", system-ui, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(text, 256, 70);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** A rotating bar driven by a kinematic rigid body, so it physically shoves beans. */
 export class Spinner {
   private angle = 0;
@@ -44,7 +63,7 @@ class FinishRing implements AnimatedProp {
   update(dt: number): void {
     this.time += dt;
     this.mesh.position.y = this.baseY + Math.sin(this.time * 2) * 0.22;
-    this.mesh.rotation.y = Math.sin(this.time * 0.7) * 0.22;
+    this.mesh.rotation.y = Math.sin(this.time * 0.7) * 0.2;
   }
 }
 
@@ -102,7 +121,7 @@ export class BuiltLevel {
   }
 }
 
-/** Turns a LevelDef into meshes, colliders and animated props. */
+/** Turns a LevelDef into meshes, colliders, animated props and scenery. */
 export class LevelBuilder {
   constructor(
     private readonly scene: THREE.Scene,
@@ -118,6 +137,10 @@ export class LevelBuilder {
     for (const spinner of def.spinners) level.addSpinner(this.buildSpinner(spinner, group));
     for (const checkpoint of def.checkpoints) level.addAnimated(this.buildCheckpoint(checkpoint, group));
     level.addAnimated(this.buildFinish(def.finish.position, group));
+
+    this.buildStartGate(def.spawn, group);
+    this.buildFinishArch(def.finish.position, group);
+    this.buildScenery(group);
 
     level.group.add(group);
     this.scene.add(level.group);
@@ -139,6 +162,17 @@ export class LevelBuilder {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     parent.add(mesh);
+
+    // Light top cap so platforms read as candy rather than plain boxes.
+    const capColor = new THREE.Color(color).offsetHSL(0, 0.02, 0.1);
+    const cap = new THREE.Mesh(
+      new RoundedBoxGeometry(width - 0.4, 0.16, depth - 0.4, 3, 0.07),
+      toonMaterial(capColor),
+    );
+    cap.position.set(platform.position[0], platform.position[1] + height / 2 - 0.04, platform.position[2]);
+    cap.rotation.y = platform.rotationY ?? 0;
+    cap.receiveShadow = true;
+    parent.add(cap);
 
     this.physics.addStaticBox(
       { x: platform.position[0], y: platform.position[1], z: platform.position[2] },
@@ -227,7 +261,7 @@ export class LevelBuilder {
 
   private buildFinish(position: Vec3, parent: THREE.Group): FinishRing {
     const [x, y, z] = position;
-    const baseY = y + 2.2;
+    const baseY = y + 1.0;
     const group = new THREE.Group();
     group.position.set(x, baseY, z);
 
@@ -246,5 +280,139 @@ export class LevelBuilder {
 
     parent.add(group);
     return new FinishRing(group, baseY);
+  }
+
+  private buildStartGate(spawn: Vec3, parent: THREE.Group): void {
+    const gateZ = spawn[2] - 8;
+    const gate = new THREE.Group();
+    gate.position.set(0, 0, gateZ);
+
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(
+        new RoundedBoxGeometry(0.7, 5.2, 0.7, 2, 0.16),
+        toonMaterial('#ffffff'),
+      );
+      pillar.position.set(side * 5.6, 2.6, 0);
+      pillar.castShadow = true;
+      gate.add(pillar);
+    }
+
+    const beam = new THREE.Mesh(
+      new RoundedBoxGeometry(12, 1.2, 0.7, 2, 0.18),
+      toonMaterial(PALETTE.checkpoint),
+    );
+    beam.position.set(0, 5.1, 0);
+    beam.castShadow = true;
+    gate.add(beam);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 1.5),
+      new THREE.MeshBasicMaterial({ map: createBannerTexture('START', '#06d6a0', '#ffffff') }),
+    );
+    banner.position.set(0, 5.05, 0.38);
+    gate.add(banner);
+
+    parent.add(gate);
+  }
+
+  private buildFinishArch(position: Vec3, parent: THREE.Group): void {
+    const [x, , z] = position;
+    const arch = new THREE.Group();
+    arch.position.set(x, 0, z - 1.5);
+
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(
+        new RoundedBoxGeometry(0.8, 6, 0.8, 2, 0.18),
+        toonMaterial('#ffffff'),
+      );
+      pillar.position.set(side * 4.4, 3, 0);
+      pillar.castShadow = true;
+      arch.add(pillar);
+    }
+
+    const beam = new THREE.Mesh(
+      new RoundedBoxGeometry(9.6, 1.3, 0.8, 2, 0.2),
+      toonMaterial(PALETTE.finish),
+    );
+    beam.position.set(0, 6.1, 0);
+    beam.castShadow = true;
+    arch.add(beam);
+
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.2, 1.5),
+      new THREE.MeshBasicMaterial({ map: createBannerTexture('FINISH', '#ffd166', '#1d2340') }),
+    );
+    banner.position.set(0, 6.05, 0.42);
+    arch.add(banner);
+
+    parent.add(arch);
+  }
+
+  private buildScenery(parent: THREE.Group): void {
+    const islands: Array<[number, number, number, number]> = [
+      [-17, -2, -4, 1],
+      [16, 1, -18, 1.2],
+      [-19, 4, -36, 0.9],
+      [18, -1, -52, 1.1],
+      [-12, 7, -62, 0.8],
+    ];
+    for (const [x, y, z, scale] of islands) this.buildIsland(x, y, z, scale, parent);
+
+    // Floating decorative rings
+    const ringPositions: Array<[number, number, number, number]> = [
+      [-9, 7, -14, 0.9],
+      [10, 9, -40, 1.1],
+    ];
+    for (const [x, y, z, scale] of ringPositions) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(2, 0.18, 10, 32),
+        glowMaterial('#ff8fb8', 0.6),
+      );
+      ring.position.set(x, y, z);
+      ring.rotation.y = 0.6;
+      ring.scale.setScalar(scale);
+      parent.add(ring);
+    }
+  }
+
+  private buildIsland(x: number, y: number, z: number, scale: number, parent: THREE.Group): void {
+    const island = new THREE.Group();
+
+    const rock = new THREE.Mesh(
+      new RoundedBoxGeometry(6 * scale, 1.6 * scale, 6 * scale, 2, 0.4),
+      toonMaterial('#c98b5e'),
+    );
+    rock.position.y = -0.6 * scale;
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    island.add(rock);
+
+    const grass = new THREE.Mesh(
+      new RoundedBoxGeometry(6.4 * scale, 0.7 * scale, 6.4 * scale, 2, 0.3),
+      toonMaterial(PALETTE.grass),
+    );
+    grass.position.y = 0.5 * scale;
+    grass.castShadow = true;
+    grass.receiveShadow = true;
+    island.add(grass);
+
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22 * scale, 0.3 * scale, 1.6 * scale, 8),
+      toonMaterial('#8a5a3b'),
+    );
+    trunk.position.y = 1.6 * scale;
+    trunk.castShadow = true;
+    island.add(trunk);
+
+    const leaves = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.1 * scale, 1),
+      toonMaterial('#4ecb6a'),
+    );
+    leaves.position.y = 2.8 * scale;
+    leaves.castShadow = true;
+    island.add(leaves);
+
+    island.position.set(x, y, z);
+    parent.add(island);
   }
 }

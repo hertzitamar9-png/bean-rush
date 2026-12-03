@@ -6,6 +6,7 @@ import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { Bean } from '../player/Bean';
 import { CameraRig } from '../player/CameraRig';
 import { PALETTE } from '../render/materials';
+import { ParticleSystem } from '../render/Particles';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { HUD } from '../ui/HUD';
 import { Input } from './Input';
@@ -30,6 +31,7 @@ export class Game {
     private readonly cameraRig: CameraRig,
     private readonly level: BuiltLevel,
     private readonly hud: HUD,
+    private readonly particles: ParticleSystem,
   ) {}
 
   static async create(gameContainer: HTMLElement, hudContainer: HTMLElement): Promise<Game> {
@@ -45,8 +47,9 @@ export class Game {
     const cameraRig = new CameraRig(view.camera, view.renderer.domElement);
     const hud = new HUD(hudContainer, firstCourse.name, level.checkpoints.length);
     const input = new Input();
+    const particles = new ParticleSystem(view.scene);
 
-    return new Game(view, physics, input, bean, cameraRig, level, hud);
+    return new Game(view, physics, input, bean, cameraRig, level, hud, particles);
   }
 
   start(): void {
@@ -80,12 +83,35 @@ export class Game {
     this.physics.step();
     this.level.postStep();
     this.bean.postStep(dt);
+    this.handleBeanEvents();
     this.checkProgress();
     this.input.endFrame();
   }
 
+  private handleBeanEvents(): void {
+    for (const event of this.bean.consumeEvents()) {
+      switch (event.type) {
+        case 'jump':
+          this.particles.burst(event.position, '#ffffff', 10, { speed: 2, up: 3, life: 0.45 });
+          break;
+        case 'land':
+          this.particles.burst(event.position, '#fff3d6', Math.round(6 + event.strength * 10), {
+            speed: 2.5,
+            up: 2,
+            life: 0.5,
+          });
+          break;
+        case 'hit':
+          this.particles.burst(event.position, '#ffd166', 14, { speed: 4, up: 4, life: 0.6 });
+          break;
+      }
+    }
+  }
+
   private renderFrame(dt: number): void {
     this.cameraRig.update(dt, this.bean.position, this.bean.velocity);
+    this.particles.update(dt);
+    this.view.update(dt);
     this.hud.setTime(this.elapsed);
     this.hud.update(dt);
     this.view.render();
